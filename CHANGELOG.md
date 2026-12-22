@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1](https://github.com/try-auroraview/auroraview-nuke/compare/auroraview-nuke-v0.2.0...auroraview-nuke-v0.2.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* support replaying component releases ([ecfce29](https://github.com/try-auroraview/auroraview-nuke/commit/ecfce29f5253a58bef7276508646baaee5c8aa5d))
+* trigger releases for component tags ([5a398dc](https://github.com/try-auroraview/auroraview-nuke/commit/5a398dca7faa0e40a79e97034f8d2b756c193637))
+* trigger releases for component tags ([91460f7](https://github.com/try-auroraview/auroraview-nuke/commit/91460f78caa7e7dcb5a8211f013c190fd2dcd2a2))
+
 ## [0.2.0](https://github.com/try-auroraview/auroraview-nuke/compare/auroraview-nuke-v0.1.0...auroraview-nuke-v0.2.0) (2026-12-22)
 
 

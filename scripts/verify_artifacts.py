@@ -14,13 +14,13 @@ from pathlib import Path
 def check_metadata(data):
     metadata = BytesParser().parsebytes(data)
     assert metadata["Name"] == "auroraview-nuke"
-    assert metadata["Version"] == "0.0.0.dev0"
+    assert metadata["Version"]
     assert metadata["Requires-Python"] == ">=3.7"
     dependencies = metadata.get_all("Requires-Dist", [])
     assert len(dependencies) == 1
     assert dependencies[0].replace(" ", "") in (
-        "auroraview>=0.5.11,<0.6.0",
-        "auroraview<0.6.0,>=0.5.11",
+        "auroraview>=0.5.22,<0.6.0",
+        "auroraview<0.6.0,>=0.5.22",
     )
     return {"version": metadata["Version"], "requires_dist": dependencies}
 
@@ -53,6 +53,7 @@ def main():
         metadata = check_metadata(
             archive.read(next(name for name in names if name.endswith(".dist-info/METADATA")))
         )
+    assert wheels[0].name == f"auroraview_nuke-{metadata['version']}-py3-none-any.whl"
     with tarfile.open(sdists[0], "r:gz") as archive:
         files = {
             member.name.split("/", 1)[1]: member

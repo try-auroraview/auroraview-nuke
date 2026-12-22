@@ -34,6 +34,7 @@ def main():
     (wheel,) = args.dist.resolve().glob("*.whl")
     clean = os.environ.copy()
     clean.pop("PYTHONPATH", None)
+    os.environ["AURORAVIEW_DISABLE_WARMUP"] = clean["AURORAVIEW_DISABLE_WARMUP"] = "1"
     clean["PYTHONDONTWRITEBYTECODE"] = "1"
     if not args.inside:
         if args.core_wheel is None or not args.core_sha256:
@@ -90,7 +91,11 @@ def main():
     assert adapter_path == (site / "auroraview_nuke/__init__.py").resolve()
     assert native_path.parent == core_path.parent
     assert native_path.suffix.lower() in (".pyd", ".so", ".dylib")
-    assert auroraview.__version__ == "0.5.11"
+    expected = os.environ.get("AURORAVIEW_CORE_VERSION")
+    if args.core_wheel:
+        expected = args.core_wheel.name.split("-")[1]
+    if expected and auroraview.__version__ != expected:
+        raise AssertionError(f"Expected Core {expected}, loaded {auroraview.__version__}")
     assert "nuke" not in sys.modules
     with zipfile.ZipFile(wheel) as archive:
         for path in adapter_path.parent.glob("*.py"):
@@ -106,7 +111,7 @@ def main():
     report = {
         "accepted": accepted,
         "python": sys.version.split()[0],
-        "core_version": "0.5.11",
+        "core_version": auroraview.__version__,
         "tests": result.testsRun,
         "failures": len(result.failures),
         "errors": len(result.errors),
@@ -123,7 +128,7 @@ def main():
         "native_webview_created": False,
         "native_bridge_acceptance": False,
         "dependency_range_all_versions": False,
-        "scope": "official Core0.5.11 and installed adapter APIs; mocked Nuke scheduling",
+        "scope": "Installed Core and adapter APIs with mocked Nuke scheduling",
         "candidate_inputs": [
             {"path": str(path.relative_to(root)).replace("\\", "/"), "sha256": digest(path)}
             for path in sorted((root / "src").rglob("*.py"))

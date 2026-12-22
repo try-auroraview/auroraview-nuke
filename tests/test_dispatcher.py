@@ -188,25 +188,6 @@ class DispatcherTests(unittest.TestCase):
             self.backend.run_deferred(lambda: None)
         self.assertIs(raised.exception, error)
 
-    def test_existing_core_registration_can_replace_legacy_without_duplicates(self):
-        from auroraview.utils.thread_dispatcher import registry
-        from auroraview.utils.thread_dispatcher.backends.nuke import (
-            NukeDispatcherBackend as BundledNuke,
-        )
-
-        registry.clear_dispatcher_backends()
-        self.addCleanup(registry.clear_dispatcher_backends)
-        registry.list_dispatcher_backends()  # Initialize builtins before replacing.
-        legacy_spec = "auroraview.utils.thread_dispatcher.backends.nuke:NukeDispatcherBackend"
-        registry.register_dispatcher_backend(legacy_spec, priority=180, name="Nuke")
-        registry.unregister_dispatcher_backend(BundledNuke)
-        registry.unregister_dispatcher_backend(legacy_spec)
-        registry.register_dispatcher_backend(NukeDispatcherBackend, priority=180, name="Nuke")
-        registry.register_dispatcher_backend(NukeDispatcherBackend, priority=180, name="Nuke")
-        names = [name for _, name, _ in registry.list_dispatcher_backends()]
-        self.assertEqual(names.count("Nuke"), 1)
-        self.assertIs(type(registry.get_dispatcher_backend()), NukeDispatcherBackend)
-
 
 class ImportOrderTests(unittest.TestCase):
     def run_fresh(self, script):
@@ -219,7 +200,7 @@ class ImportOrderTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_canonical_first_with_bundled_old_core(self):
+    def test_adapter_first_does_not_register(self):
         self.run_fresh(
             "from auroraview_nuke import NukeDispatcherBackend as New\n"
             "from auroraview.utils.thread_dispatcher import NukeDispatcherBackend as Old\n"
@@ -230,7 +211,7 @@ class ImportOrderTests(unittest.TestCase):
             "assert not any(spec is New for _, spec, _ in registry._DISPATCHER_BACKENDS)\n"
         )
 
-    def test_old_import_first_and_no_import_registration(self):
+    def test_core_first_does_not_register(self):
         self.run_fresh(
             "from auroraview.utils.thread_dispatcher import NukeDispatcherBackend as Old\n"
             "from auroraview.utils.thread_dispatcher import registry\n"

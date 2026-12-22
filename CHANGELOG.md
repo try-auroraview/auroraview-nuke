@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.2](https://github.com/try-auroraview/auroraview-nuke/compare/auroraview-nuke-v0.2.1...auroraview-nuke-v0.2.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* upload assets during release replay ([360dfb5](https://github.com/try-auroraview/auroraview-nuke/commit/360dfb55847efb92ad8dbdfdd458b1f3474f2617))
+* upload assets during release replay ([50e1755](https://github.com/try-auroraview/auroraview-nuke/commit/50e1755756882b2c758930af34b45e0a3e384f2c))
+* validate adapter artifacts on release runner ([cd85866](https://github.com/try-auroraview/auroraview-nuke/commit/cd8586625f623ec32fc102108ed4a9f882276f18))
+* validate adapter artifacts on release runner ([bb8861d](https://github.com/try-auroraview/auroraview-nuke/commit/bb8861dfda3e1768e89e9796f306804ca483c8b1))
+
 ## [0.2.1](https://github.com/try-auroraview/auroraview-nuke/compare/auroraview-nuke-v0.2.0...auroraview-nuke-v0.2.1) (2026-12-22)
 
 

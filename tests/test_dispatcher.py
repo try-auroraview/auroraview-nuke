@@ -208,7 +208,7 @@ class ImportOrderTests(unittest.TestCase):
             "from auroraview.utils.thread_dispatcher import registry\n"
             "assert New is not Old and issubclass(New, ThreadDispatcherBackend)\n"
             "registry.list_dispatcher_backends()\n"
-            "assert not any(spec is New for _, spec, _ in registry._DISPATCHER_BACKENDS)\n"
+            "assert not any(spec is New for _, spec, _ in registry.dispatcher_entries())\n"
         )
 
     def test_core_first_does_not_register(self):

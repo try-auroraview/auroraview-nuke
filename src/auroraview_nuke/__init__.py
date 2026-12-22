@@ -3,8 +3,14 @@
 
 from __future__ import annotations
 
+from auroraview import adapter
+
 from .dispatcher import NukeDispatcherBackend
 from .host import NukeHostAdapter
-from .registration import register
 
 __all__ = ["NukeDispatcherBackend", "NukeHostAdapter", "register"]
+
+
+def register() -> None:
+    """Activate Nuke on the owner thread before creating views."""
+    adapter.register_host_package(NukeHostAdapter, NukeDispatcherBackend)

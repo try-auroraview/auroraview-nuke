@@ -12,8 +12,10 @@ from auroraview.adapter import (
     AdapterPriority,
     EmbedMode,
     Feature,
+    RegistrationConflict,
     ThreadModel,
     UiFramework,
+    get_host_package,
     get_host_registry,
 )
 from auroraview.adapter.hosts import NukeHostAdapter as BundledHost
@@ -79,15 +81,24 @@ class RegistrationTests(unittest.TestCase):
         self.addCleanup(get_host_registry().clear)
 
     def assert_owned_slot(self):
-        hosts = get_host_registry()
-        self.assertEqual(hosts.get_entry("nuke"), (AdapterPriority.NUKE, NukeHostAdapter, "nuke"))
-        self.assertEqual(hosts.names().count("nuke"), 1)
-        self.assertEqual(
-            [entry for entry in registry.list_dispatcher_backends() if entry[1] == "Nuke"],
-            [(registry.DispatcherPriority.NUKE, "Nuke", True)],
-        )
+        pair = get_host_package("nuke")
+        self.assertIs(pair.host.spec, NukeHostAdapter)
+        self.assertIs(pair.dispatcher.spec, NukeDispatcherBackend)
+        self.assertEqual(pair.host.priority, registry.DispatcherPriority.NUKE)
+        self.assertEqual(pair.dispatcher.priority, pair.host.priority)
+        self.assertEqual(pair.dispatcher.name, "Nuke")
         self.assertIs(type(registry.get_dispatcher_backend()), NukeDispatcherBackend)
-        self.assertIs(type(hosts.detect("nuke").value), NukeHostAdapter)
+        self.assertIs(type(get_host_registry().detect("nuke").value), NukeHostAdapter)
+
+    def test_registration_uses_public_metadata_without_sdk_discovery(self):
+        with patch.object(registry, "list_dispatcher_backends", side_effect=AssertionError):
+            with patch.object(NukeDispatcherBackend, "is_available") as probe:
+                register()
+                before = get_host_package("nuke")
+                register()
+                self.assertEqual(get_host_package("nuke"), before)
+                probe.assert_not_called()
+        self.assert_owned_slot()
 
     def test_registration_and_catalog_do_not_construct_or_probe_plugins(self):
         constructed = Mock()
@@ -119,7 +130,7 @@ class RegistrationTests(unittest.TestCase):
         registry.register_dispatcher_backend(CustomBackend, priority=500, name="Nuke")
         selected = registry.get_dispatcher_backend()
         self.assertIs(type(selected), CustomBackend)
-        with self.assertRaisesRegex(RuntimeError, "Nuke"):
+        with self.assertRaises(RegistrationConflict):
             register()
         self.assertEqual(hosts.get_entry("nuke"), original)
         self.assertIs(registry.get_dispatcher_backend(), selected)
@@ -129,7 +140,7 @@ class RegistrationTests(unittest.TestCase):
         factory = Mock(side_effect=AssertionError)
         hosts.register(factory, priority=500, name="nuke")
         selected = registry.get_dispatcher_backend()
-        with self.assertRaisesRegex(RuntimeError, "Nuke"):
+        with self.assertRaises(RegistrationConflict):
             register()
         self.assertEqual(hosts.get_entry("nuke"), (500, factory, "nuke"))
         self.assertIs(registry.get_dispatcher_backend(), selected)
@@ -138,24 +149,24 @@ class RegistrationTests(unittest.TestCase):
     def test_registration_does_not_rename_an_aliased_class(self):
         hosts = get_host_registry()
         hosts.register(NukeHostAdapter, priority=500, name="pipeline")
-        with self.assertRaisesRegex(RuntimeError, "pipeline"):
+        with self.assertRaisesRegex(RegistrationConflict, "pipeline"):
             register()
         self.assertIs(hosts.get_entry("pipeline")[1], NukeHostAdapter)
         hosts.unregister("pipeline")
         registry.register_dispatcher_backend(NukeDispatcherBackend, priority=500, name="Studio")
-        with self.assertRaisesRegex(RuntimeError, "Studio"):
+        with self.assertRaisesRegex(RegistrationConflict, "Studio"):
             register()
         self.assertIn((500, "Studio", True), registry.list_dispatcher_backends())
 
     def test_registration_preserves_explicit_priority_changes(self):
         hosts = get_host_registry()
         hosts.register(BundledHost, priority=500, name="nuke")
-        with self.assertRaisesRegex(RuntimeError, "Nuke"):
+        with self.assertRaises(RegistrationConflict):
             register()
         self.assertEqual(hosts.get_entry("nuke"), (500, BundledHost, "nuke"))
         hosts.clear()
         registry.register_dispatcher_backend(BundledNuke, priority=500, name="Nuke")
-        with self.assertRaisesRegex(RuntimeError, "Nuke"):
+        with self.assertRaises(RegistrationConflict):
             register()
         self.assertIn((500, "Nuke", True), registry.list_dispatcher_backends())
 

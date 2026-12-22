@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from auroraview.adapter.hosts import DispatcherBackedHostAdapter, QtHostAdapterMixin
+from auroraview.adapter import DispatcherBackedHostAdapter, QtHostAdapterMixin
 
 
 class NukeHostAdapter(QtHostAdapterMixin, DispatcherBackedHostAdapter):

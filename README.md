@@ -1,12 +1,18 @@
 # AuroraView Nuke
 
+**Breaking change.** This branch uses the public host package API from
+[Core #603](https://github.com/try-auroraview/auroraview/pull/603).
+The package targets the next Core patch release, 0.5.24. Until a compatible
+wheel ships, use the pinned Core source for development and verification.
+Core 0.5.23 and earlier lack this API.
+
 Nuke dispatcher and host metadata extracted from public AuroraView history.
-Version `0.0.0.dev1` is a local development candidate; no package release or
+Version `0.0.0.dev2` is a local development candidate; no package release or
 real Nuke acceptance is claimed.
 
 ## Dependency and behavior
 
-The sole runtime dependency is `auroraview>=0.5.22,<0.6.0`; Python 3.7+ is
+The sole runtime dependency is `auroraview>=0.5.24,<0.6.0`; Python 3.7+ is
 supported by this pure Python package. Core retains the host/renderer contracts,
 registries, Qt integration, WebView bridge, dispatcher ABC and wrappers.
 Nuke supplies its own `nuke` SDK module. This package never vendors Core, Qt,
@@ -14,16 +20,17 @@ a renderer or a native binary.
 
 ## Register the adapter
 
-**Breaking change.** Upgrade to Core 0.5.22 or newer in the 0.5 series before
-installing this adapter. Earlier releases lack the host catalog. Remove
+Remove
 startup code that adds a second dispatcher named `Nuke`. Activate the package
 on the owner thread before creating views.
 
 ~~~python
-from auroraview.adapter import get_host_registry
+from auroraview.adapter import get_host_package, get_host_registry
 from auroraview_nuke import register
 
 register()
+pair = get_host_package("nuke")
+assert pair.host.spec is not None and pair.dispatcher.spec is not None
 hosts = get_host_registry()
 metadata = hosts.catalog("nuke")                  # No SDK probe
 availability = hosts.catalog("nuke", probe=True)  # Current interpreter only
@@ -66,7 +73,8 @@ vx just package-check
 installs existing wheels in a new local environment. It never downloads a Core
 wheel or accepts a missing native import as success. Supply a Python 3.7
 `typing_extensions` wheel alongside Core when needed. CI's separate Windows
-released-Core jobs install binary Core 0.5.22 and 0.5.23 from the public PyPI index.
+released-Core jobs check that 0.5.23 is rejected until the required release
+is available, then run the installed API suite against that release.
 Source jobs cover Windows and Linux with Python 3.7, 3.11 and 3.12.
 CI has read-only permissions and no publisher, host license or secret setup.
 

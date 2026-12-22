@@ -25,7 +25,7 @@ jobs:
         python: ['3.7', '3.11', '3.12']
     env:
       AURORAVIEW_CORE_SOURCE: ${{ github.workspace }}/.core-source
-      AURORAVIEW_CORE_REVISION: 644cc2cedb6a3f7b9781037433bdbad382d95606
+      AURORAVIEW_CORE_REVISION: 544325a67e72e1f2b359eb8ff4ceff0483ec9dc5
       UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
     steps:
       - uses: actions/checkout@v7
@@ -58,16 +58,15 @@ jobs:
         run: vx just package-check
 
   published-core:
-    name: Official Core ${{ matrix.core }}, Windows, Python ${{ matrix.python }}
+    name: Released Core dependency, Windows, Python ${{ matrix.python }}
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         python: ['3.7', '3.12']
-        core: ['0.5.22', '0.5.23']
     env:
-      AURORAVIEW_CORE_VERSION: ${{ matrix.core }}
+      AURORAVIEW_DISABLE_WARMUP: '1'
       AURORAVIEW_CORE_SOURCE: unused-in-released-core-gate
       UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
     steps:
@@ -88,15 +87,29 @@ jobs:
           echo "AURORAVIEW_TEST_PYTHON=$python_path" >> "$GITHUB_ENV"
           if [ '${{ matrix.python }}' = '3.7' ]; then backend='hatchling==1.17.1'; else backend='hatchling>=1.24'; fi
           vx uv@0.12.7 pip install --python "$python_path" --index-url https://pypi.org/simple "$backend" "typing_extensions==4.7.1"
-          vx uv@0.12.7 pip install --python "$python_path" --index-url https://pypi.org/simple --only-binary :all: "auroraview==$AURORAVIEW_CORE_VERSION"
+          vx uv@0.12.7 pip install --python "$python_path" --index-url https://pypi.org/simple --only-binary :all: "auroraview>=0.5.23,<0.6.0"
+          echo "AURORAVIEW_CORE_VERSION=$(python -c 'import auroraview._core as core; print(core.__version__)')" >> "$GITHUB_ENV"
           vx just --version
       - run: vx just build artifact-check
+      - name: Verify rejection of the previous Core before the API release
+        if: env.AURORAVIEW_CORE_VERSION == '0.5.23'
+        shell: bash
+        run: |
+          if vx uv@0.12.7 pip install --python "$AURORAVIEW_TEST_PYTHON" --dry-run --no-index dist/*.whl "auroraview==0.5.23" > resolution.log 2>&1; then
+            echo "Core 0.5.23 unexpectedly accepted"
+            exit 1
+          fi
+          grep -F 'auroraview>=0.5.24' resolution.log
+          echo "Core 0.5.23 rejected. Compatible wheel acceptance pending." >> "$GITHUB_STEP_SUMMARY"
+          test "$GITHUB_EVENT_NAME" = "pull_request"
       - name: Install the actual adapter wheel and check dependency metadata
+        if: env.AURORAVIEW_CORE_VERSION != '0.5.23'
         shell: bash
         run: |
           vx uv@0.12.7 pip install --python "$AURORAVIEW_TEST_PYTHON" --no-deps dist/*.whl
           vx uv@0.12.7 pip check --python "$AURORAVIEW_TEST_PYTHON"
       - name: Strict installed/native-import API gate; no real Nuke or WebView creation
+        if: env.AURORAVIEW_CORE_VERSION != '0.5.23'
         run: vx just published-check
 
   lint:

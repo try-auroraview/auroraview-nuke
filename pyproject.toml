@@ -7,7 +7,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "auroraview-nuke"
-version = "0.0.0.dev2"
+version = "0.1.0"
 description = "Nuke host adapter for AuroraView"
 readme = "README.md"
 requires-python = ">=3.7"

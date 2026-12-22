@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -30,6 +32,17 @@ def run(command, cwd=None):
     ).stdout.strip()
 
 
+def verify_sources(core):
+    """Check the original source hashes only when reproducing the extraction."""
+    root = Path(__file__).resolve().parents[1]
+    provenance = json.loads((root / "PROVENANCE.json").read_text(encoding="utf-8"))
+    for name, expected in provenance["source_files"].items():
+        data = (core / name).read_bytes()
+        if name == "LICENSE":
+            data = data.replace(b"\r\n", b"\n")
+        assert hashlib.sha256(data).hexdigest() == expected, name
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, type=Path)
@@ -42,6 +55,7 @@ def main():
         raise RuntimeError("destination must be new and outside the source repository")
     assert run(["git", "rev-parse", "HEAD"], source) == SOURCE_COMMIT
     assert run(["git", "rev-parse", "HEAD^{tree}"], source) == SOURCE_TREE
+    verify_sources(source)
     assert run(["git", "rev-parse", "--is-shallow-repository"], source) == "false"
     assert run(["git", "rev-list", "--count", "HEAD"], source) == "1623"
     objects = run(["git", "rev-list", "--objects", "--missing=print", "HEAD"], source)

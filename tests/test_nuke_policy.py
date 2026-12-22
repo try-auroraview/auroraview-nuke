@@ -7,11 +7,9 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from auroraview.adapter import get_host_registry
-from auroraview.utils.thread_dispatcher import registry
 from test_dispatcher import FakeNuke
 
-from auroraview_nuke import NukeDispatcherBackend, NukeHostAdapter, register
+from auroraview_nuke import NukeDispatcherBackend, NukeHostAdapter
 
 
 class NukePolicyTests(unittest.TestCase):
@@ -44,25 +42,3 @@ class NukePolicyTests(unittest.TestCase):
 
     def test_host_version_remains_unknown_in_existing_contract(self):
         self.assertIsNone(NukeHostAdapter().version())
-
-    def test_custom_backend_with_same_display_name_is_preserved(self):
-        class CustomBackend(NukeDispatcherBackend):
-            pass
-
-        registry.clear_dispatcher_backends()
-        self.addCleanup(registry.clear_dispatcher_backends)
-        registry.list_dispatcher_backends()
-        registry.register_dispatcher_backend(CustomBackend, priority=500, name="Nuke")
-        register()
-        self.assertIs(type(registry.get_dispatcher_backend()), CustomBackend)
-        self.assertEqual(
-            len([item for item in registry.list_dispatcher_backends() if item[1] == "Nuke"]), 2
-        )
-
-    def test_legacy_host_string_uses_existing_same_id_slot_replacement(self):
-        hosts = get_host_registry()
-        self.addCleanup(hosts.clear)
-        hosts.register("auroraview.adapter.hosts:NukeHostAdapter", priority=180, name="nuke")
-        register()
-        self.assertEqual(hosts.names().count("nuke"), 1)
-        self.assertIs(type(hosts.detect(env_override="nuke").value), NukeHostAdapter)

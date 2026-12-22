@@ -6,9 +6,16 @@ import os
 import subprocess
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from auroraview.adapter import EmbedMode, Feature, ThreadModel, UiFramework, get_host_registry
+from auroraview.adapter import (
+    AdapterPriority,
+    EmbedMode,
+    Feature,
+    ThreadModel,
+    UiFramework,
+    get_host_registry,
+)
 from auroraview.adapter.hosts import NukeHostAdapter as BundledHost
 from auroraview.utils.thread_dispatcher import registry
 from auroraview.utils.thread_dispatcher.backends.nuke import NukeDispatcherBackend as BundledNuke
@@ -72,16 +79,85 @@ class RegistrationTests(unittest.TestCase):
         self.addCleanup(get_host_registry().clear)
 
     def assert_owned_slot(self):
-        nuke = [entry for entry in registry.list_dispatcher_backends() if entry[1] == "Nuke"]
-        self.assertEqual(len(nuke), 1)
-        self.assertEqual(nuke[0][0], registry.DispatcherPriority.NUKE)
-        self.assertEqual(nuke[0][0], 180)
-        self.assertIs(type(registry.get_dispatcher_backend()), NukeDispatcherBackend)
         hosts = get_host_registry()
+        self.assertEqual(hosts.get_entry("nuke"), (AdapterPriority.NUKE, NukeHostAdapter, "nuke"))
         self.assertEqual(hosts.names().count("nuke"), 1)
-        nuke_hosts = [entry for entry in hosts.list() if entry[1] == "nuke"]
-        self.assertEqual(nuke_hosts[0][0], 180)
-        self.assertIs(type(hosts.detect(env_override="nuke").value), NukeHostAdapter)
+        self.assertEqual(
+            [entry for entry in registry.list_dispatcher_backends() if entry[1] == "Nuke"],
+            [(registry.DispatcherPriority.NUKE, "Nuke", True)],
+        )
+        self.assertIs(type(registry.get_dispatcher_backend()), NukeDispatcherBackend)
+        self.assertIs(type(hosts.detect("nuke").value), NukeHostAdapter)
+
+    def test_registration_and_catalog_do_not_construct_or_probe_plugins(self):
+        constructed = Mock()
+
+        class OtherBackend(NukeDispatcherBackend):
+            def __init__(self):
+                constructed()
+
+        registry.register_dispatcher_backend(OtherBackend, priority=10, name="Pipeline")
+        with patch.object(registry, "list_dispatcher_backends", side_effect=AssertionError):
+            with patch.object(NukeDispatcherBackend, "is_available") as probe:
+                register()
+                register()
+                (row,) = get_host_registry().catalog("nuke")
+                probe.assert_not_called()
+        constructed.assert_not_called()
+        self.assertEqual(row["id"], "nuke")
+        self.assertEqual(row["status"], "registered")
+        self.assertEqual(row["priority"], AdapterPriority.NUKE)
+        self.assertEqual(row["thread_model"], ThreadModel.HOST_UI_THREAD)
+        self.assertEqual(row["ui_framework"], UiFramework.QT)
+
+    def test_occupied_dispatcher_keeps_both_owners_and_cache(self):
+        class CustomBackend(NukeDispatcherBackend):
+            pass
+
+        hosts = get_host_registry()
+        original = hosts.get_entry("nuke")
+        registry.register_dispatcher_backend(CustomBackend, priority=500, name="Nuke")
+        selected = registry.get_dispatcher_backend()
+        self.assertIs(type(selected), CustomBackend)
+        with self.assertRaisesRegex(RuntimeError, "Nuke"):
+            register()
+        self.assertEqual(hosts.get_entry("nuke"), original)
+        self.assertIs(registry.get_dispatcher_backend(), selected)
+
+    def test_occupied_host_keeps_dispatcher_and_never_calls_factory(self):
+        hosts = get_host_registry()
+        factory = Mock(side_effect=AssertionError)
+        hosts.register(factory, priority=500, name="nuke")
+        selected = registry.get_dispatcher_backend()
+        with self.assertRaisesRegex(RuntimeError, "Nuke"):
+            register()
+        self.assertEqual(hosts.get_entry("nuke"), (500, factory, "nuke"))
+        self.assertIs(registry.get_dispatcher_backend(), selected)
+        factory.assert_not_called()
+
+    def test_registration_does_not_rename_an_aliased_class(self):
+        hosts = get_host_registry()
+        hosts.register(NukeHostAdapter, priority=500, name="pipeline")
+        with self.assertRaisesRegex(RuntimeError, "pipeline"):
+            register()
+        self.assertIs(hosts.get_entry("pipeline")[1], NukeHostAdapter)
+        hosts.unregister("pipeline")
+        registry.register_dispatcher_backend(NukeDispatcherBackend, priority=500, name="Studio")
+        with self.assertRaisesRegex(RuntimeError, "Studio"):
+            register()
+        self.assertIn((500, "Studio", True), registry.list_dispatcher_backends())
+
+    def test_registration_preserves_explicit_priority_changes(self):
+        hosts = get_host_registry()
+        hosts.register(BundledHost, priority=500, name="nuke")
+        with self.assertRaisesRegex(RuntimeError, "Nuke"):
+            register()
+        self.assertEqual(hosts.get_entry("nuke"), (500, BundledHost, "nuke"))
+        hosts.clear()
+        registry.register_dispatcher_backend(BundledNuke, priority=500, name="Nuke")
+        with self.assertRaisesRegex(RuntimeError, "Nuke"):
+            register()
+        self.assertIn((500, "Nuke", True), registry.list_dispatcher_backends())
 
     def test_register_before_discovery_initializes_and_replaces_builtins(self):
         register()
@@ -100,16 +176,13 @@ class RegistrationTests(unittest.TestCase):
         register()
         self.assert_owned_slot()
 
-    def test_string_and_class_legacy_entries_are_both_removed(self):
-        registry.list_dispatcher_backends()
-        registry.register_dispatcher_backend(
-            "auroraview.utils.thread_dispatcher.backends.nuke:NukeDispatcherBackend",
-            priority=180,
-            name="Nuke",
+    def test_named_slot_accepts_a_lazy_package_spec(self):
+        get_host_registry().register(
+            "auroraview.adapter.hosts:NukeHostAdapter", priority=AdapterPriority.NUKE, name="nuke"
         )
         registry.register_dispatcher_backend(
-            "auroraview_nuke.dispatcher:NukeDispatcherBackend",
-            priority=180,
+            NukeHostAdapter.dispatcher_spec,
+            priority=registry.DispatcherPriority.NUKE,
             name="Nuke",
         )
         register()
@@ -145,11 +218,11 @@ class FreshProcessTests(unittest.TestCase):
             "from auroraview.adapter import get_host_registry\n"
             "from auroraview.utils.thread_dispatcher import registry\n"
             "hosts = get_host_registry().names()\n"
-            "before = registry.list_dispatcher_backends()\n"
+            "before = get_host_registry().get_entry('nuke')\n"
             "import auroraview_nuke\n"
             "assert 'nuke' not in sys.modules\n"
             "assert get_host_registry().names() == hosts\n"
-            "assert registry.list_dispatcher_backends() == before\n"
+            "assert get_host_registry().get_entry('nuke') == before\n"
         )
 
     def test_registration_without_sdk_keeps_nuke_unavailable_and_falls_back(self):

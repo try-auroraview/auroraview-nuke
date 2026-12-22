@@ -25,6 +25,7 @@ jobs:
         python: ['3.7', '3.11', '3.12']
     env:
       AURORAVIEW_CORE_SOURCE: ${{ github.workspace }}/.core-source
+      AURORAVIEW_CORE_REVISION: 644cc2cedb6a3f7b9781037433bdbad382d95606
       UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
     steps:
       - uses: actions/checkout@v7
@@ -33,7 +34,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: try-auroraview/auroraview
-          ref: 11b3a29ad95a46cb22aaa604614de16da16bfc22
+          ref: ${{ env.AURORAVIEW_CORE_REVISION }}
           path: .core-source
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -57,14 +58,16 @@ jobs:
         run: vx just package-check
 
   published-core:
-    name: Official installed Core0.5.11 API, Windows, Python ${{ matrix.python }}
+    name: Official Core ${{ matrix.core }}, Windows, Python ${{ matrix.python }}
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         python: ['3.7', '3.12']
+        core: ['0.5.22', '0.5.23']
     env:
+      AURORAVIEW_CORE_VERSION: ${{ matrix.core }}
       AURORAVIEW_CORE_SOURCE: unused-in-released-core-gate
       UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
     steps:
@@ -85,7 +88,7 @@ jobs:
           echo "AURORAVIEW_TEST_PYTHON=$python_path" >> "$GITHUB_ENV"
           if [ '${{ matrix.python }}' = '3.7' ]; then backend='hatchling==1.17.1'; else backend='hatchling>=1.24'; fi
           vx uv@0.12.7 pip install --python "$python_path" --index-url https://pypi.org/simple "$backend" "typing_extensions==4.7.1"
-          vx uv@0.12.7 pip install --python "$python_path" --index-url https://pypi.org/simple --only-binary :all: auroraview==0.5.11
+          vx uv@0.12.7 pip install --python "$python_path" --index-url https://pypi.org/simple --only-binary :all: "auroraview==$AURORAVIEW_CORE_VERSION"
           vx just --version
       - run: vx just build artifact-check
       - name: Install the actual adapter wheel and check dependency metadata
